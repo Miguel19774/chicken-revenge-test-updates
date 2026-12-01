@@ -11,7 +11,11 @@ import publish_verified as feed
 
 
 def run(*args):
-    return subprocess.check_output([str(a) for a in args], stderr=subprocess.STDOUT, text=True)
+    result=subprocess.run([str(a) for a in args], capture_output=True, text=True)
+    if result.returncode:
+        diagnostic=re.sub(r"(?i)[a-f0-9]{64}", "[redacted]", result.stderr+result.stdout)
+        raise RuntimeError(Path(args[0]).name+" failed: "+diagnostic[-1200:])
+    return result.stdout
 
 
 class AndroidToolsTest(unittest.TestCase):
@@ -34,14 +38,14 @@ class AndroidToolsTest(unittest.TestCase):
             run(tools/"zipalign","-f","4",unsigned,aligned)
             password = work/"pass"
             password.touch(mode=0o600)
-            password.write_text(secrets.token_hex(32))
+            password.write_text(secrets.token_hex(32)+"\n")
             keystore = work/"disposable.p12"
             run("keytool","-genkeypair","-alias","fixture","-keyalg","RSA","-keysize","2048",
                 "-storetype","PKCS12","-dname","CN=Disposable TEST-feed verifier fixture",
                 "-validity","2","-keystore",keystore,"-storepass:file",password,
                 "-keypass:file",password)
             run(tools/"apksigner","sign","--ks",keystore,"--ks-key-alias","fixture",
-                "--ks-pass","file:"+str(password),"--key-pass","file:"+str(password),"--out",apk,aligned)
+                "--ks-pass","file:"+str(password),"--ks-type","PKCS12","--min-sdk-version","26","--out",apk,aligned)
             certificate = run(tools/"apksigner","verify","--print-certs",apk)
             fixture_signer = re.search(r"certificate SHA-256 digest: ([a-f0-9]{64})",certificate)[1]
             self.assertNotEqual(fixture_signer,feed.SIGNER)
