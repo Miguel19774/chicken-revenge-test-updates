@@ -1,5 +1,8 @@
 name: Publish verified TEST feed
 on:
+  push:
+    branches: [main]
+    paths: ['test/publish_verified.py', 'test/test_publish_verified.py', '.github/workflows/publish-test-feed.yml']
   release:
     types: [published]
   workflow_dispatch:
@@ -14,7 +17,18 @@ concurrency:
   group: chicken-revenge-test-feed
   cancel-in-progress: false
 jobs:
+  selftest:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: main
+          persist-credentials: false
+      - run: python3 -m unittest discover -s test -p 'test_publish_verified.py' -v
   verify:
+    needs: selftest
     if: github.event_name == 'workflow_dispatch' || (github.event.release.prerelease && startsWith(github.event.release.tag_name, 'test-v'))
     runs-on: ubuntu-24.04
     timeout-minutes: 20
